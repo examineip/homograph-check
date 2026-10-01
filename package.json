@@ -1,6 +1,6 @@
 {
   "name": "homograph-check",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Decode Punycode and find out whether a domain is written in the characters you think it is: mixed-script detection, invisible characters and bidi overrides.",
   "main": "homograph-check.js",
   "private": true,

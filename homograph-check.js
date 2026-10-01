@@ -116,7 +116,8 @@
    * Encode a domain name to its ASCII (Punycode) form — the identity it
    * actually resolves through. This defers to the platform's own URL parser,
    * so the answer is what the browser or Node would really resolve, not a
-   * second opinion from this library. Returns null if the name is unusable.
+   * second opinion from this library. Returns null if the parser rejects the
+   * name - which is what happens to zero-width joiners and bidi controls.
    */
   function toAscii(name) {
     if (typeof name !== 'string') { return null; }
@@ -177,11 +178,33 @@
     ['Latin', /\p{Script=Latin}/u], ['Cyrillic', /\p{Script=Cyrillic}/u],
     ['Greek', /\p{Script=Greek}/u], ['Han', /\p{Script=Han}/u],
     ['Hiragana', /\p{Script=Hiragana}/u], ['Katakana', /\p{Script=Katakana}/u],
-    ['Hangul', /\p{Script=Hangul}/u], ['Arabic', /\p{Script=Arabic}/u],
+    ['Hangul', /\p{Script=Hangul}/u], ['Bopomofo', /\p{Script=Bopomofo}/u], ['Arabic', /\p{Script=Arabic}/u],
     ['Hebrew', /\p{Script=Hebrew}/u], ['Armenian', /\p{Script=Armenian}/u],
     ['Devanagari', /\p{Script=Devanagari}/u], ['Thai', /\p{Script=Thai}/u],
     ['Bengali', /\p{Script=Bengali}/u], ['Cherokee', /\p{Script=Cherokee}/u]
   ];
+
+  /* Unicode UTS #39, "Highly Restrictive": these combinations are how Japanese,
+     Chinese and Korean are ordinarily written (kanji + kana, hanzi + bopomofo,
+     hanja + hangul, each optionally with Latin), so a label inside one of them is
+     NOT mixed-script. Everything else - Latin + Cyrillic, Latin + Greek,
+     Cyrillic + Greek - still is. */
+  var ALLOWED_SETS = [
+    ['Latin', 'Han', 'Hiragana', 'Katakana'],
+    ['Latin', 'Han', 'Bopomofo'],
+    ['Latin', 'Han', 'Hangul']
+  ];
+  function isMixed(scripts) {
+    if (scripts.length < 2) { return false; }
+    for (var i = 0; i < ALLOWED_SETS.length; i++) {
+      var inside = true;
+      for (var j = 0; j < scripts.length; j++) {
+        if (ALLOWED_SETS[i].indexOf(scripts[j]) === -1) { inside = false; break; }
+      }
+      if (inside) { return false; }
+    }
+    return true;
+  }
 
   /** Name the script a single character belongs to. */
   function scriptOf(ch) {
@@ -258,7 +281,7 @@
         chars.push(row);
       });
 
-      if (Object.keys(labelScripts).length > 1) {
+      if (isMixed(Object.keys(labelScripts))) {
         mixedLabels.push({ label: label, scripts: Object.keys(labelScripts) });
       }
       if (li < labels.length - 1) { asciiGuess += '.'; }
@@ -281,9 +304,17 @@
    *
    * verdict is one of:
    *   'ascii'         plain ASCII, nothing to report
-   *   'invisible'     contains characters with no visual width
-   *   'bidi'          contains direction-changing controls
-   *   'mixed-script'  one label written in two alphabets — near-definitive imitation
+   *   'invisible'     contains characters with no visual width. NOTE: they do not
+   *                   send a browser somewhere else. The URL parser strips
+   *                   zero-width space, soft hyphen, word joiner and BOM (ascii
+   *                   is then the name without them) and rejects zero-width
+   *                   joiner / non-joiner (ascii is then null). Their real use
+   *                   is in text: slipping a name past filters and blocklists.
+   *   'bidi'          contains direction-changing controls. Browsers reject
+   *                   these in a hostname (ascii is null).
+   *   'mixed-script'  one label written in two alphabets that are not normally
+   *                   combined — near-definitive imitation. Japanese, Chinese
+   *                   and Korean combinations are allowed (see ALLOWED_SETS)
    *   'whole-script'  entirely non-Latin; ordinary for that language, but also
    *                   how the well-known apple.com demonstration worked
    *   'non-ascii'     non-ASCII with no lookalike characters found
@@ -355,6 +386,8 @@
     scriptOf: scriptOf,
     CONFUSABLE: CONFUSABLE,
     INVISIBLE: INVISIBLE,
-    BIDI: BIDI
+    BIDI: BIDI,
+    ALLOWED_SETS: ALLOWED_SETS,
+    isMixed: isMixed
   };
 });

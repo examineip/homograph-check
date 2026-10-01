@@ -166,6 +166,63 @@ check('a scheme and path are stripped before analysis', () => {
   assert.strictEqual(r.verdict, 'mixed-script');
 });
 
+check('zero-width space: the URL parser strips it, so the name opens the plain domain', () => {
+  // Measured, not assumed: an invisible character does NOT redirect a browser.
+  const r = h.check('goo​gle.com');
+  assert.strictEqual(r.verdict, 'invisible');
+  assert.strictEqual(r.ascii, 'google.com');
+});
+
+check('soft hyphen and word joiner are stripped the same way', () => {
+  assert.strictEqual(h.check('goo­gle.com').ascii, 'google.com');
+  assert.strictEqual(h.check('goo⁠gle.com').ascii, 'google.com');
+});
+
+check('zero-width joiner in a Latin name: the URL parser rejects it (ascii null)', () => {
+  assert.strictEqual(h.check('goo‍gle.com').ascii, null);
+  assert.strictEqual(h.check('goo‌gle.com').ascii, null);
+});
+
+check('bidi control in a hostname: the URL parser rejects it (ascii null)', () => {
+  assert.strictEqual(h.check('goo‮gle.com').ascii, null);
+  assert.strictEqual(h.check('goo‎gle.com').ascii, null);
+});
+
+check('ordinary Japanese (kanji + kana) is not mixed-script', () => {
+  for (const d of ['例え.jp', '東京テレビ.jp', '日本ご.jp']) {
+    const r = h.check(d);
+    assert.notStrictEqual(r.verdict, 'mixed-script', d);
+    assert.deepStrictEqual(r.mixed, [], d);
+  }
+});
+
+check('ordinary Korean (hangul + hanja) and Chinese (han + bopomofo) are not mixed-script', () => {
+  assert.deepStrictEqual(h.check('한국大학.kr').mixed, []);
+  assert.deepStrictEqual(h.check('中ㄅ.tw').mixed, []);
+});
+
+check('combinations no language uses are still mixed-script', () => {
+  const cases = [
+    ['pаypal.com', ['Cyrillic', 'Latin']],          // Latin + Cyrillic
+    ['pαypal.com', ['Greek', 'Latin']],              // Latin + Greek
+    ['рαу.com', ['Cyrillic', 'Greek']],    // Cyrillic + Greek
+    ['例а.com', ['Cyrillic', 'Han']],           // Han + Cyrillic
+    ['あ가.com', ['Hangul', 'Hiragana']]          // kana + hangul: no language does this
+  ];
+  for (const [d, scripts] of cases) {
+    const r = h.check(d);
+    assert.strictEqual(r.verdict, 'mixed-script', d);
+    assert.deepStrictEqual(r.mixed[0].scripts.sort(), scripts, d);
+  }
+});
+
+check('isMixed: a single script is never mixed', () => {
+  assert.strictEqual(h.isMixed(['Latin']), false);
+  assert.strictEqual(h.isMixed([]), false);
+  assert.strictEqual(h.isMixed(['Latin', 'Han', 'Hiragana', 'Katakana']), false);
+  assert.strictEqual(h.isMixed(['Latin', 'Cyrillic']), true);
+});
+
 // ---------------------------------------------------------------------------
 // 4. Script classification
 // ---------------------------------------------------------------------------

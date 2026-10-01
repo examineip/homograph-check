@@ -39,13 +39,33 @@ h.toAscii('münchen.de');                // 'xn--mnchen-3ya.de'
 | verdict | meaning |
 |---|---|
 | `ascii` | Plain ASCII. Nothing to report. |
-| `mixed-script` | One label written in two alphabets. The strongest signal — no language is written that way, so it is close to definitive evidence of deliberate imitation. |
+| `mixed-script` | One label written in two alphabets that no language combines, such as Latin and Cyrillic. The strongest signal, close to definitive evidence of deliberate imitation. |
 | `whole-script` | Entirely non-Latin. Perfectly ordinary for a Russian or Greek site — but also how the well-known `аррӏе.com` demonstration worked, and because it is not mixed-script it defeated the browser protections of the time. Judge it on context. |
-| `invisible` | Contains characters with no visual width at all: zero-width joiners, zero-width spaces, soft hyphens. The name looks exactly like the name without them and resolves somewhere else. |
-| `bidi` | Contains direction-changing controls. Right-to-left override is the mechanism behind the classic filename trick where `exe.doc` is displayed and `cod.exe` executes. |
+| `invisible` | Contains characters with no visual width: zero-width spaces and joiners, soft hyphens, word joiners. See below for what a browser actually does with them — they do **not** send it somewhere else. |
+| `bidi` | Contains direction-changing controls. Right-to-left override is the mechanism behind the classic filename trick where `exe.doc` is displayed and `cod.exe` executes. Browsers reject these in a hostname. |
 | `non-ascii` | Non-ASCII, but no lookalike characters found. |
 
 `invisible` and `bidi` outrank the script verdicts, because a name can be both.
+
+`mixed-script` follows Unicode's [UTS #39](https://www.unicode.org/reports/tr39/) "Highly Restrictive"
+level: Japanese (Han + Hiragana + Katakana), Chinese (Han + Bopomofo) and Korean (Han + Hangul), each
+optionally with Latin, are how those languages are ordinarily written and are **not** reported as mixed.
+`例え.jp` is ordinary Japanese; `pаypal.com` is still mixed-script.
+
+### What invisible and bidi characters actually do to a link
+
+Measured with the WHATWG URL parser in Node 22 and Chromium 151 — the same parser `toAscii` uses:
+
+| Character inserted into `google.com` | What the parser does | `ascii` |
+|---|---|---|
+| zero-width space U+200B, soft hyphen U+00AD, word joiner U+2060, BOM U+FEFF | strips it | `google.com` |
+| zero-width joiner U+200D, zero-width non-joiner U+200C | rejects the name | `null` |
+| bidi controls (U+202E, U+200E, …) | rejects the name | `null` |
+
+So none of them makes a link resolve to a different domain. They matter in **text**: a name with a hidden
+character in it no longer matches the spam filter or blocklist looking for it, and a bidi override can make
+the text around a link read differently from what it is. Nobody types them by accident.
+
 
 ## What it will not tell you
 
