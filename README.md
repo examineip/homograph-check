@@ -13,7 +13,7 @@ a way back. This library does the decode, then tells you what the characters act
 One file, no dependencies, works in Node and the browser.
 
 ```js
-const h = require('homograph-check');
+const h = require('./homograph-check');
 
 h.check('pаypal.com');
 // {
